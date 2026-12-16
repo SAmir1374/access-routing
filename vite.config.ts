@@ -4,23 +4,28 @@ import path from 'path';
 
 export default defineConfig({
   plugins: [react()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, 'src'),
-    },
-  },
   build: {
+    copyPublicDir: false,
     lib: {
       entry: path.resolve(__dirname, 'src/index.ts'),
-      name: 'accessRouting',
-      fileName: (format) => `access-routing.${format}.js`,
+      formats: ['es', 'cjs'],
+      fileName: (format) => (format === 'es' ? 'access-routing.es.js' : 'access-routing.cjs'),
     },
     rollupOptions: {
-      external: ['react', 'react-dom'],
+      external: [
+        'react',
+        'react-dom',
+        'react-router',
+        /^react\//,
+        /^react-dom\//,
+        /^react-router\//,
+      ],
       output: {
         globals: {
           react: 'React',
           'react-dom': 'ReactDOM',
+          'react/jsx-runtime': 'ReactJSXRuntime',
+          'react-router': 'ReactRouter',
         },
       },
     },
