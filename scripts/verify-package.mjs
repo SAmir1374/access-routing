@@ -231,6 +231,16 @@ export function BadApp() {
   fs.writeFileSync(validConsumerPath, validConsumerCode);
   fs.writeFileSync(invalidConsumerPath, invalidConsumerCode);
 
+  const exampleFiles = fs
+    .readdirSync(path.join(repoRoot, 'examples'))
+    .filter((f) => f.endsWith('.tsx'))
+    .map((f) => {
+      const dest = path.join(consumerDir, f);
+      const srcContent = fs.readFileSync(path.join(repoRoot, 'examples', f), 'utf8');
+      fs.writeFileSync(dest, srcContent);
+      return [dest, srcContent];
+    });
+
   const compilerOptions = {
     target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.ESNext,
@@ -245,6 +255,7 @@ export function BadApp() {
   const files = new Map([
     [validConsumerPath, validConsumerCode],
     [invalidConsumerPath, invalidConsumerCode],
+    ...exampleFiles,
   ]);
 
   const serviceHost = {
@@ -276,15 +287,17 @@ export function BadApp() {
     `Expected import resolution to packed index.d.ts, got ${resolved.resolvedModule?.resolvedFileName}`
   );
 
-  // 7b. Semantic diagnostics on valid consumer (must be 0 errors!)
-  const validDiagnostics = ls.getSemanticDiagnostics(validConsumerPath);
-  assert.equal(
-    validDiagnostics.length,
-    0,
-    `Expected 0 semantic errors in valid consumer, got: ${validDiagnostics
-      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
-      .join('; ')}`
-  );
+  // 7b. Semantic diagnostics on valid consumer and all README examples (must be 0 errors!)
+  for (const checkPath of [validConsumerPath, ...exampleFiles.map(([p]) => p)]) {
+    const diags = ls.getSemanticDiagnostics(checkPath);
+    assert.equal(
+      diags.length,
+      0,
+      `Expected 0 semantic errors in ${path.basename(checkPath)}, got: ${diags
+        .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
+        .join('; ')}`
+    );
+  }
 
   // 7c. Invalid Property Detection on invalid.tsx (must fail TS compilation!)
   const invalidDiagnostics = ls.getSemanticDiagnostics(invalidConsumerPath);

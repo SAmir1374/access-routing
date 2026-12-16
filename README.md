@@ -2,40 +2,81 @@
 
 Declarative route configuration, role/group/permission access control, and protected navigation for **React** and **React Router v7**.
 
----
-
-## 1. Introduction and Project Purpose
-
-`access-routing` provides a single, strictly typed configuration model for defining application routes alongside their access rules (`isPublic`, `roles`, `groupRoles`, `permissions`) and UI menu metadata (`pageTitle`, `icon`, `toolTipPage`). Instead of scattering route guard wrappers across JSX and duplicating filtering logic in navigation menus, `access-routing` evaluates access deterministically and keeps both rendered routes and navigation menus synchronized in real time.
-
-The library is structured into three independent layers:
-
-1. **Core Access Engine** (`evaluateRouteAccess`, `filterAccessibleRoutes`, `normalizeAuthState`, `validateRouteConfig`, `sanitizeRedirectPath`) — pure TypeScript functions with zero React or React Router dependencies.
-2. **React Integration** (`AccessProvider`, `useAccessRouting`, `useAccessAuth`, `useAccessContext`, `PageTitleWrapper`) — reactive Context layer that immediately updates when authentication or roles change.
-3. **React Router v7 Integration** (`RootRouter`, `useAccessNavigate`, `useAccessParams`, `resolveNavigationDecision`, `findMatchedRouteBranch`, `isPathMatching`, `AccessRoutingProvider`) — route matching powered by React Router v7 (`matchRoutes` / `matchPath`), redirect loop prevention, and separate `403` vs `404` rendering.
+[![npm version](https://img.shields.io/npm/v/access-routing.svg)](https://www.npmjs.com/package/access-routing)
+[![npm downloads](https://img.shields.io/npm/dm/access-routing.svg)](https://www.npmjs.com/package/access-routing)
+[![license](https://img.shields.io/npm/l/access-routing.svg)](./LICENSE)
+[![build status](https://img.shields.io/github/actions/workflow/status/SAmir1374/access-routing/ci.yml?branch=main)](https://github.com/SAmir1374/access-routing)
+[![TypeScript](https://img.shields.io/npm/types/access-routing.svg)](https://www.npmjs.com/package/access-routing)
 
 ---
 
-## 2. Feature Overview
+## Table of Contents
 
-- **Centralized declarative routes** with TypeScript autocomplete and validation (`validateRouteConfig`).
-- **Reactive authentication model** (`AccessAuthState`) that responds immediately to login, logout, role, group, and permission updates.
-- **Consumer-owned router architecture** compatible with `BrowserRouter`, `MemoryRouter`, `HashRouter`, and `createBrowserRouter` + `RouterProvider`.
-- **React Router v7 matching** supporting static routes, dynamic parameters (`/users/:id`), nested child routes (`<Outlet />`), wildcard splats (`*`), trailing slashes, and `caseSensitive` routes.
-- **Safe redirect handling** preserving the original destination (`location.state.from`), sanitizing internal paths, and preventing login redirect loops.
-- **Explicit `403 Forbidden` vs `404 Not Found`** separation for authenticated users.
-- **Automatic `document.title` management** and `Suspense` lazy-loading fallback support.
-- **Zero runtime dependencies** (React, React DOM, and React Router v7 are peer dependencies and remain external in bundles).
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [Installation](#installation)
+- [Requirements and Compatibility](#requirements-and-compatibility)
+- [Quick Start](#quick-start)
+- [Core Concepts](#core-concepts)
+- [Architecture Overview](#architecture-overview)
+- [Route Configuration](#route-configuration)
+- [React Router v7 Integration](#react-router-v7-integration)
+- [Authentication](#authentication)
+- [Authorization and Access Control](#authorization-and-access-control)
+- [Public and Protected Routes](#public-and-protected-routes)
+- [Role-Based Access Control (RBAC)](#role-based-access-control-rbac)
+- [Group-Based Access Control](#group-based-access-control)
+- [Nested Routes and Layouts](#nested-routes-and-layouts)
+- [Redirect Handling](#redirect-handling)
+- [Dynamic Route Parameters](#dynamic-route-parameters)
+- [Navigation and Menu Configuration](#navigation-and-menu-configuration)
+- [React Hooks API](#react-hooks-api)
+- [Components API](#components-api)
+- [TypeScript Support](#typescript-support)
+- [IntelliSense and Editor Support](#intellisense-and-editor-support)
+- [Error Handling](#error-handling)
+- [Security Considerations](#security-considerations)
+- [Complete Examples](#complete-examples)
+- [API Reference](#api-reference)
+- [Migration Guide](#migration-guide)
+- [Troubleshooting / FAQ](#troubleshooting--faq)
+- [Contributing](#contributing)
+- [License](#license)
+- [Author](#author)
 
 ---
 
-## 3. Installation Instructions
+## Overview
+
+In React applications with authentication and multiple user roles, routing logic and menu visibility often drift out of sync: route guards are duplicated across JSX trees, sidebar links are filtered separately from `<Routes>`, and unauthenticated or unauthorized redirects become fragile when dynamic parameters (`/users/:id`) or nested layouts are introduced.
+
+`access-routing` solves this by letting you define your routes, access rules (`isPublic`, `roles`, `groupRoles`, `permissions`), and navigation menu metadata (`pageTitle`, `icon`, `toolTipPage`) in a single typed array. From that single source of truth, `access-routing` evaluates access deterministically, filters accessible routes for your navigation UI, manages redirects and `403`/`404` states, and delegates path matching and rendering directly to **React Router v7**.
+
+---
+
+## Key Features
+
+- **Single source of truth for routes and menus:** Keep route rendering and navigation items synchronized using `RouteItemType` and `useAccessRouting()`.
+- **Three-layer modular architecture:** Pure access evaluation core (`core`), reactive React context (`react`), and React Router v7 integration (`router`).
+- **Reactive authentication model:** Changes to `isAuthenticated`, `token`, `roles`, `groupRoles`, or `permissions` take effect immediately on login, logout, and role updates.
+- **Consumer-owned router:** `AccessProvider` never creates an internal router—use `BrowserRouter`, `MemoryRouter`, `HashRouter`, or `createBrowserRouter` + `RouterProvider`.
+- **React Router v7 matching:** Powered by `matchRoutes` and `matchPath` from `react-router` for static, dynamic (`/users/:id`), nested (`children`), wildcard (`*`), trailing-slash, and `caseSensitive` routes.
+- **Clear `401` vs `403` vs `404` handling:** Unauthenticated visitors redirect to login; authenticated users lacking permissions see `ForbiddenPage` (`403`), not `NotFoundPage` (`404`).
+- **Loop-safe, sanitized redirects:** Preserves return destinations (`location.state.from`) while blocking open redirects and infinite login loops.
+- **First-class TypeScript & JSDoc:** Strict `.d.ts` declarations, generic helpers, and complete JSDoc comments for VS Code and WebStorm IntelliSense.
+- **Zero runtime dependencies:** `react`, `react-dom`, and `react-router` are declared as external `peerDependencies`.
+
+---
+
+## Installation
+
+Install `access-routing` alongside its required peer dependencies (`react`, `react-dom`, and `react-router` v7):
 
 ```bash
 npm install access-routing react react-dom react-router
 ```
 
-Or with Yarn / pnpm:
+With Yarn or pnpm:
 
 ```bash
 yarn add access-routing react react-dom react-router
@@ -44,119 +85,43 @@ pnpm add access-routing react react-dom react-router
 
 ---
 
-## 4. Supported React and React Router Versions
+## Requirements and Compatibility
 
-- **React:** `18.x` and `19.x`
-- **React DOM:** `18.x` and `19.x`
-- **React Router:** `7.x` (`react-router`)
-- **Node.js:** `>= 20.0.0` (matching React Router v7 requirements)
-- **TypeScript:** `5.x` recommended (strict mode compatible)
-
----
-
-## 5. Peer Dependency Requirements
-
-`access-routing` declares the following `peerDependencies` and does **not** bundle them:
-
-| Package | Version Range | Purpose |
+| Dependency / Runtime | Supported Version | Notes |
 |---|---|---|
-| `react` | `^18.0.0 \|\| ^19.0.0` | Hooks, Context, Suspense, and JSX runtime |
-| `react-dom` | `^18.0.0 \|\| ^19.0.0` | DOM React renderer required by host app |
-| `react-router` | `^7.0.0` | `Routes`, `Route`, `Navigate`, `matchRoutes`, `matchPath`, hooks |
+| `react` | `^18.0.0 \|\| ^19.0.0` | Required peer dependency |
+| `react-dom` | `^18.0.0 \|\| ^19.0.0` | Required peer dependency |
+| `react-router` | `^7.0.0` | Required peer dependency (v7 exports web APIs directly) |
+| Node.js | `>= 20.0.0` | Matches React Router v7 engine requirement |
+| TypeScript | `5.x` (recommended) | Tested with `strict: true` and `bundler` / `node` module resolution |
+| Module formats | ESM & CommonJS | Ships `access-routing.es.js`, `access-routing.cjs`, and `.d.ts` |
 
-> **Note:** In React Router v7, all web routing primitives (`BrowserRouter`, `RouterProvider`, `Link`, `Outlet`, `useNavigate`, `useParams`, etc.) are exported directly from `react-router`. You do not need `react-router-dom` to use `access-routing`.
-
----
-
-## 6. Quick Start
-
-Render `AccessProvider` inside your own router and place `RootRouter` where routes should render:
-
-```tsx
-import { BrowserRouter } from 'react-router';
-import { AccessProvider, RootRouter, type RouteItemType } from 'access-routing';
-
-const HomePage = () => <h1>Home</h1>;
-const LoginPage = () => <h1>Login</h1>;
-const DashboardPage = () => <h1>Dashboard</h1>;
-
-const routes: readonly RouteItemType[] = [
-  { path: '/', pageComponents: HomePage, pageTitle: 'Home', isPublic: true },
-  { path: '/login', pageComponents: LoginPage, pageTitle: 'Login', isPublic: true },
-  { path: '/dashboard', pageComponents: DashboardPage, pageTitle: 'Dashboard', roles: ['user'] },
-];
-
-export function App() {
-  return (
-    <BrowserRouter>
-      <AccessProvider
-        routes={routes}
-        auth={{ isAuthenticated: true, roles: ['user'], groupRoles: [] }}
-        loginUrl="/login"
-        homeUrl="/dashboard"
-      >
-        <RootRouter />
-      </AccessProvider>
-    </BrowserRouter>
-  );
-}
-```
+> **Why `react-router` instead of `react-router-dom`?**
+> In React Router v7, `BrowserRouter`, `RouterProvider`, `Routes`, `Route`, `Link`, `Outlet`, `useNavigate`, and `useParams` are exported directly from `react-router`. `access-routing` does not depend on `react-router-dom` to avoid redundant packages.
 
 ---
 
-## 7. Complete Working Setup Example
+## Quick Start
 
-A runnable, type-checked example is maintained in [examples/basic-app.tsx](./examples/basic-app.tsx):
+Create a typed route array, wrap your app in your own router (`BrowserRouter`) and `AccessProvider`, and render `RootRouter`.
+
+**`src/App.tsx`**
 
 ```tsx
 import { lazy, useState } from 'react';
-import { BrowserRouter, Link, Outlet } from 'react-router';
+import { BrowserRouter } from 'react-router';
 import {
   AccessProvider,
   RootRouter,
-  useAccessAuth,
-  useAccessNavigate,
-  useAccessParams,
-  useAccessRouting,
   type AccessAuthState,
   type RouteItemType,
 } from 'access-routing';
 
-const HomePage = lazy(() => Promise.resolve({ default: () => <h1>Home</h1> }));
-const LoginPage = lazy(() => Promise.resolve({ default: () => <h1>Login</h1> }));
+const HomePage = lazy(() => import('./pages/HomePage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 
-function DashboardPage() {
-  const { go } = useAccessNavigate();
-  return (
-    <div>
-      <h1>Dashboard</h1>
-      <button onClick={() => go('/users/42')}>View User 42</button>
-    </div>
-  );
-}
-
-function UserProfilePage() {
-  const { id } = useAccessParams<{ id: string }>();
-  return <h1>User: {id}</h1>;
-}
-
-function AdminLayout() {
-  return (
-    <div>
-      <h2>Admin Area</h2>
-      <Outlet />
-    </div>
-  );
-}
-
-function AdminAuditPage() {
-  return <h3>Audit Log</h3>;
-}
-
-const ForbiddenPage = () => <h1>403 - Forbidden</h1>;
-const NotFoundPage = () => <h1>404 - Page Not Found</h1>;
-
-const appRoutes: readonly RouteItemType[] = [
+const routes: readonly RouteItemType[] = [
   { path: '/', pageComponents: HomePage, pageTitle: 'Home', isPublic: true },
   { path: '/login', pageComponents: LoginPage, pageTitle: 'Sign In', isPublic: true },
   {
@@ -166,51 +131,9 @@ const appRoutes: readonly RouteItemType[] = [
     isPublic: false,
     roles: ['user', 'admin'],
   },
-  {
-    path: '/users/:id',
-    pageComponents: UserProfilePage,
-    pageTitle: 'User Profile',
-    isPublic: false,
-    roles: ['user', 'admin'],
-  },
-  {
-    path: '/admin',
-    pageComponents: AdminLayout,
-    isPublic: false,
-    roles: ['admin'],
-    groupRoles: ['staff'],
-    children: [
-      {
-        path: 'audit',
-        pageComponents: AdminAuditPage,
-        pageTitle: 'Audit Log',
-        permissions: ['audit:read'],
-      },
-    ],
-  },
 ];
 
-function SidebarMenu() {
-  const { allowedRoutes, canAccess } = useAccessRouting();
-  const { isAuthenticated } = useAccessAuth();
-
-  return (
-    <aside>
-      <span>{isAuthenticated ? 'Signed in' : 'Guest'}</span>
-      <nav>
-        {allowedRoutes.map((route) => (
-          <Link key={route.path} to={route.path} title={route.toolTipPage ?? undefined}>
-            {route.icon}
-            {route.pageTitle ?? route.path}
-          </Link>
-        ))}
-      </nav>
-      {canAccess({ roles: ['admin'] }).allowed && <button>Admin Action</button>}
-    </aside>
-  );
-}
-
-export function BasicExampleApp() {
+export function App() {
   const [auth, setAuth] = useState<AccessAuthState>({
     isAuthenticated: false,
     token: null,
@@ -219,30 +142,18 @@ export function BasicExampleApp() {
     permissions: [],
   });
 
-  const handleLogin = () => {
-    setAuth({
-      isAuthenticated: true,
-      token: 'session-token-from-backend',
-      roles: ['user'],
-      groupRoles: ['staff'],
-      permissions: [],
-    });
-  };
-
   return (
     <BrowserRouter>
       <AccessProvider
-        routes={appRoutes}
+        routes={routes}
         auth={auth}
         loginUrl="/login"
         homeUrl="/dashboard"
-        Loader={<div>Loading page...</div>}
+        Loader={<div>Loading...</div>}
       >
-        <button onClick={handleLogin}>Simulate Login</button>
-        <SidebarMenu />
         <RootRouter
-          ForbiddenPage={ForbiddenPage}
-          NotFoundPage={NotFoundPage}
+          ForbiddenPage={() => <h1>403 - Access Denied</h1>}
+          NotFoundPage={() => <h1>404 - Page Not Found</h1>}
           notFoundIsPublic={true}
         />
       </AccessProvider>
@@ -253,118 +164,141 @@ export function BasicExampleApp() {
 
 ---
 
-## 8. Route Configuration Reference
+## Core Concepts
 
-Each entry in `routes` conforms to `RouteItemType`:
-
-| Property | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `path` | `string` | Yes | — | React Router path pattern (`/`, `/users/:id`, `*`, or child relative path). |
-| `pageComponents` | `ComponentType \| LazyExoticComponent<ComponentType>` | Yes | — | Page component or parent layout containing `<Outlet />`. |
-| `isPublic` | `boolean` | No | `false` | When `true`, route is accessible without authentication or role checks. |
-| `roles` | `readonly string[]` | No | `[]` | Required roles (OR match against `auth.roles` when non-empty). |
-| `groupRoles` | `readonly string[]` | No | `[]` | Required group roles (OR match against `auth.groupRoles` when non-empty). |
-| `permissions` | `readonly string[]` | No | `[]` | Required permissions (AND match against `auth.permissions` when non-empty). |
-| `pageTitle` | `string` | No | `undefined` | Sets `document.title` when the route renders in the browser. |
-| `toolTipPage` | `string \| null` | No | `undefined` | Optional UI metadata for navigation menu tooltips. |
-| `icon` | `ReactNode \| null` | No | `undefined` | Optional UI metadata for navigation menu icons. |
-| `caseSensitive` | `boolean` | No | `false` | Passed to React Router route matching. |
-| `index` | `boolean` | No | `false` | Marks a nested child route as an index route. |
-| `children` | `readonly RouteItemType[]` | No | `undefined` | Nested child routes rendered under the parent's `<Outlet />`. |
+1. **Route Configuration (`RouteItemType`):** Each route is a plain object describing URL matching (`path`, `index`, `caseSensitive`, `children`), UI rendering (`pageComponents`, `pageTitle`, `icon`, `toolTipPage`), and access rules (`isPublic`, `roles`, `groupRoles`, `permissions`).
+2. **Authentication State (`AccessAuthState`):** A normalized snapshot representing who the current user is (`isAuthenticated`, optional `token`, `roles`, `groupRoles`, `permissions`).
+3. **Deterministic Access Evaluation (`evaluateRouteAccess`):** Pure logic that returns `{ allowed: boolean, reason: AccessEvaluationReason }` so your app can distinguish unauthenticated requests (`401` redirect) from insufficient permissions (`403`).
+4. **Consumer-Owned Router:** Your application creates and owns `BrowserRouter`, `MemoryRouter`, `HashRouter`, or `RouterProvider`. `AccessProvider` and `RootRouter` plug cleanly inside it.
 
 ---
 
-## 9. Authentication Model
+## Architecture Overview
 
-`AccessProvider` accepts an `AccessAuthInput` object via `auth`:
+`access-routing` separates concerns into three layers:
+
+```text
++-------------------------------------------------------------------+
+|                   React Router v7 Integration                     |
+|  RootRouter, matchRoutes/matchPath, resolveNavigationDecision,    |
+|  useAccessNavigate, useAccessParams, AccessRoutingProvider (depr) |
++---------------------------------+---------------------------------+
+                                  |
+                                  v
++-------------------------------------------------------------------+
+|                        React Integration                          |
+|  AccessProvider, AccessContext, useAccessRouting, useAccessAuth,  |
+|  useAccessContext, PageTitleWrapper                               |
++---------------------------------+---------------------------------+
+                                  |
+                                  v
++-------------------------------------------------------------------+
+|                        Core Access Engine                         |
+|  evaluateRouteAccess, filterAccessibleRoutes, normalizeAuthState, |
+|  validateRouteConfig, sanitizeRedirectPath (zero React imports)   |
++-------------------------------------------------------------------+
+```
+
+### Division of Responsibilities
+
+- **`access-routing` handles:**
+  - Normalizing `AccessAuthState` and route rule defaults.
+  - Filtering accessible routes (including nested route trees) for menus and routing.
+  - Matching URLs with React Router v7 `matchRoutes` and `matchPath`.
+  - Resolving render, login redirect, post-login redirect, `403`, and `404` states synchronously without flicker.
+  - Updating `document.title` via `PageTitleWrapper`.
+- **Your application handles:**
+  - Performing login/logout API calls and managing session storage or token refresh.
+  - Passing current `auth` state (`isAuthenticated`, `roles`, `groupRoles`, `permissions`) into `AccessProvider`.
+  - Rendering your layout/navigation chrome using `useAccessRouting()`.
+  - Enforcing real security and authorization on your backend APIs.
+
+---
+
+## Route Configuration
+
+Define routes as `readonly RouteItemType[]`. Using a dedicated file such as `src/routes.tsx` keeps route definitions easy to validate and share across tests and components.
+
+**`src/routes.tsx`**
+
+```tsx
+import { lazy } from 'react';
+import type { RouteItemType } from 'access-routing';
+
+const HomePage = lazy(() => import('./pages/HomePage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const UserDetailPage = lazy(() => import('./pages/UserDetailPage'));
+
+export const appRoutes: readonly RouteItemType[] = [
+  {
+    path: '/',
+    pageComponents: HomePage,
+    pageTitle: 'Home',
+    isPublic: true,
+  },
+  {
+    path: '/login',
+    pageComponents: LoginPage,
+    pageTitle: 'Sign In',
+    isPublic: true,
+  },
+  {
+    path: '/dashboard',
+    pageComponents: DashboardPage,
+    pageTitle: 'Dashboard',
+    toolTipPage: 'Overview dashboard',
+    isPublic: false,
+    roles: ['user', 'admin'],
+  },
+  {
+    path: '/users/:id',
+    pageComponents: UserDetailPage,
+    pageTitle: 'User Details',
+    isPublic: false,
+    roles: ['admin'],
+    groupRoles: ['staff'],
+  },
+];
+```
+
+You can also validate route structures in unit tests or development checks using `validateRouteConfig`:
 
 ```ts
-export interface AccessAuthState {
-  readonly isAuthenticated: boolean;
-  readonly token?: string | null;
-  readonly roles: readonly string[];
-  readonly groupRoles: readonly string[];
-  readonly permissions?: readonly string[];
+import { validateRouteConfig } from 'access-routing';
+import { appRoutes } from './routes';
+
+const validation = validateRouteConfig(appRoutes);
+if (!validation.valid) {
+  console.error('Invalid route configuration:', validation.issues);
 }
 ```
 
-- **Explicit `isAuthenticated` (recommended):** Controls session state directly. Even if a stale `token` string remains in memory, setting `isAuthenticated: false` immediately revokes protected routes.
-- **Token presence fallback:** If `isAuthenticated` is omitted, authentication falls back to `typeof token === 'string' ? token.trim().length > 0 : Boolean(token)`.
-- **Reactive updates:** `AccessProvider` derives `authState` and `allowedRoutes` with `useMemo`, so changes to `auth` or `routes` take effect immediately on the same render cycle without stale state.
-
 ---
 
-## 10. Authorization Model
+## React Router v7 Integration
 
-Access evaluation is handled by `evaluateRouteAccess(rule, authState)` in the core layer:
+`access-routing` imports all routing APIs (`Routes`, `Route`, `Navigate`, `matchRoutes`, `matchPath`, `useLocation`, `useNavigate`, `useParams`, `BrowserRouter`, `useInRouterContext`) directly from `'react-router'`.
 
-1. If `rule.isPublic === true` -> `{ allowed: true, reason: 'public' }`.
-2. If `authState.isAuthenticated === false` -> `{ allowed: false, reason: 'unauthenticated' }`.
-3. If `rule.groupRoles` is non-empty -> requires **at least one** matching group in `authState.groupRoles`; otherwise `{ allowed: false, reason: 'missing_group_role' }`.
-4. If `rule.roles` is non-empty -> requires **at least one** matching role in `authState.roles`; otherwise `{ allowed: false, reason: 'missing_role' }`.
-5. If `rule.permissions` is non-empty -> requires **all** listed permissions in `authState.permissions`; otherwise `{ allowed: false, reason: 'missing_permission' }`.
-6. Otherwise -> `{ allowed: true, reason: 'authorized' }`.
+Because `RootRouter` uses React Router v7's `matchRoutes` internally for access decisions:
+- **Route ranking is identical to `<Routes>`:** static paths (`/users/new`) win over dynamic paths (`/users/:id`), which win over splats (`*`).
+- **Trailing slashes** (such as `/dashboard/`) match `/dashboard`.
+- **`caseSensitive: true`** is honored during both authorization checks and rendering.
+- **Data Router compatible:** Works inside `createBrowserRouter` / `createMemoryRouter` + `RouterProvider` as well as declarative `<BrowserRouter>`, `<HashRouter>`, and `<MemoryRouter>`.
 
-For nested routes (`children`), every route along the matched branch from parent to leaf must pass `evaluateRouteAccess`.
+### Using `createBrowserRouter` and `RouterProvider`
 
----
-
-## 11. Public and Protected Routes
-
-- **Public routes (`isPublic: true`):** Always render whether the user is signed in or signed out, and always appear in `useAccessRouting().allowedRoutes`. Dynamic public routes such as `/posts/:id` are supported.
-- **Protected routes (`isPublic: false` or omitted):**
-  - When unauthenticated: user is redirected to `loginUrl`.
-  - When authenticated with empty `roles`, `groupRoles`, and `permissions`: any signed-in user can access the route.
-  - When authenticated with non-empty rules: the user must satisfy all configured rule categories.
-
----
-
-## 12. Redirect Behavior
-
-`RootRouter` delegates path resolution to `resolveNavigationDecision`:
-
-| Scenario | Behavior |
-|---|---|
-| Unauthenticated user visits protected route | Redirects (`replace`) to `loginUrl` with `location.state = { from: pathname + search }`. |
-| Unauthenticated user visits `loginUrl` | Renders the login route without looping, even if `loginUrl` was accidentally marked `isPublic: false`. |
-| Authenticated user visits `loginUrl` | Redirects (`replace`) to sanitized `location.state.from` (if safe and not `loginUrl`) or falls back to `homeUrl` (default `'/'`). |
-| Misconfigured `homeUrl === loginUrl` | Safely falls back to `'/'` (or renders if `loginUrl === '/'`) to prevent infinite redirect loops. |
-| Authenticated user lacks role/group/permission | Renders `ForbiddenPage` (`403 - Forbidden`), **never** `NotFoundPage`. |
-| Unmatched URL while authenticated | Renders `NotFoundPage` (`404 - Page Not Found`). |
-| Unmatched URL while unauthenticated | Redirects to `loginUrl` when `notFoundIsPublic={false}` (default), or renders `NotFoundPage` when `notFoundIsPublic={true}`. |
-
-All redirect paths pass through `sanitizeRedirectPath`, which rejects protocol-relative (`//evil.com`), backslash (`/\evil.com`), and external URLs (`https://...`), falling back safely to `homeUrl` or `'/'`.
-
----
-
-## 13. React Router v7 Integration
-
-`access-routing` uses React Router v7's native `matchRoutes` and `matchPath` from `'react-router'`. Because matching uses React Router's own ranking engine:
-
-- Static segments (`/users/new`) take precedence over dynamic params (`/users/:id`) and splats (`*`).
-- Trailing slashes (`/dashboard/`) match `/dashboard`.
-- Nested `children` routes are matched accurately from parent to leaf.
-- `caseSensitive: true` on a `RouteItemType` is respected during both access evaluation and `<Routes>` rendering.
-
----
-
-## 14. Consumer-Owned Router Setup
-
-`AccessProvider` never creates an internal `<BrowserRouter>`, giving your application full ownership of routing:
-
-### `createBrowserRouter` + `RouterProvider`
-
-See [examples/data-router.tsx](./examples/data-router.tsx):
+**`src/App.tsx`**
 
 ```tsx
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { AccessProvider, RootRouter, type AccessAuthState, type RouteItemType } from 'access-routing';
 
-const PublicLanding = () => <h1>Public Landing</h1>;
+const LandingPage = () => <h1>Landing</h1>;
 const SettingsPage = () => <h1>Settings</h1>;
 
 const routes: readonly RouteItemType[] = [
-  { path: '/', pageComponents: PublicLanding, pageTitle: 'Home', isPublic: true },
+  { path: '/', pageComponents: LandingPage, pageTitle: 'Home', isPublic: true },
   { path: '/settings', pageComponents: SettingsPage, pageTitle: 'Settings', roles: ['member'] },
 ];
 
@@ -386,139 +320,575 @@ const router = createBrowserRouter([
   },
 ]);
 
-export function DataRouterExampleApp() {
+export function App() {
   return <RouterProvider router={router} />;
 }
 ```
 
-### Testing with `MemoryRouter`
+---
+
+## Authentication
+
+Pass your authentication state to `AccessProvider` via the `auth` prop (`AccessAuthInput`):
+
+```ts
+interface AccessAuthState {
+  readonly isAuthenticated: boolean;
+  readonly token?: string | null;
+  readonly roles: readonly string[];
+  readonly groupRoles: readonly string[];
+  readonly permissions?: readonly string[];
+}
+```
+
+### Why explicit `isAuthenticated` is preferred
+
+When `isAuthenticated` is provided explicitly, it is the single source of truth—even if a stale `token` string remains in memory, setting `isAuthenticated: false` immediately revokes access to protected routes.
+
+If `isAuthenticated` is omitted and `token` is supplied, `normalizeAuthState` falls back to `typeof token === 'string' ? token.trim().length > 0 : Boolean(token)`.
+
+### Updating Authentication on Login and Logout
+
+`AccessProvider` computes `auth` and `allowedRoutes` reactively with `useMemo`—it never caches initial state in `useState`. Updating your app's auth state immediately updates `RootRouter` and `useAccessRouting()`.
+
+**`src/App.tsx`**
 
 ```tsx
-import { MemoryRouter } from 'react-router';
-import { AccessProvider, RootRouter } from 'access-routing';
+import { useState } from 'react';
+import { BrowserRouter } from 'react-router';
+import { AccessProvider, RootRouter, type AccessAuthState } from 'access-routing';
+import { appRoutes } from './routes';
 
-<MemoryRouter initialEntries={['/dashboard']}>
-  <AccessProvider routes={routes} auth={auth}>
-    <RootRouter />
-  </AccessProvider>
-</MemoryRouter>
+export function App() {
+  const [auth, setAuth] = useState<AccessAuthState>({
+    isAuthenticated: false,
+    token: null,
+    roles: [],
+    groupRoles: [],
+    permissions: [],
+  });
+
+  function handleLoginSuccess(session: { token: string; roles: string[]; groups: string[] }) {
+    setAuth({
+      isAuthenticated: true,
+      token: session.token,
+      roles: session.roles,
+      groupRoles: session.groups,
+      permissions: ['reports:view'],
+    });
+  }
+
+  function handleLogout() {
+    setAuth({
+      isAuthenticated: false,
+      token: null,
+      roles: [],
+      groupRoles: [],
+      permissions: [],
+    });
+  }
+
+  return (
+    <BrowserRouter>
+      <AccessProvider routes={appRoutes} auth={auth} loginUrl="/login" homeUrl="/dashboard">
+        <header>
+          <button
+            onClick={() =>
+              handleLoginSuccess({ token: 'session-id', roles: ['admin'], groups: ['staff'] })
+            }
+          >
+            Login
+          </button>
+          <button onClick={handleLogout}>Logout</button>
+        </header>
+        <RootRouter />
+      </AccessProvider>
+    </BrowserRouter>
+  );
+}
 ```
 
 ---
 
-## 15. TypeScript Usage
+## Authorization and Access Control
 
-All public types are exported from `'access-routing'`:
+`evaluateRouteAccess(rule, authState)` evaluates rules in the following deterministic order:
 
-- `RouteItemType`, `RouteComponentType`
-- `AccessAuthState`, `AccessAuthInput`, `AccessRule`, `NormalizedAccessRule`
-- `AccessEvaluationResult`, `AccessEvaluationReason`, `NavigationDecisionStatus`
-- `AccessProviderProps`, `AccessContextValue`, `AccessRoutingHookResult`, `AccessLegacyConfig`
-- `RootRouterProps`, `NavigationDecision`, `ResolveNavigationInput`, `AccessNavigateResult`
-- `RouteValidationResult`, `RouteValidationIssue`
+1. **`isPublic === true`** → `{ allowed: true, reason: 'public' }`.
+2. **`authState.isAuthenticated === false`** → `{ allowed: false, reason: 'unauthenticated' }`.
+3. **Non-empty `rule.groupRoles`** → requires at least one matching entry in `authState.groupRoles` (**OR** match). If none match → `{ allowed: false, reason: 'missing_group_role' }`.
+4. **Non-empty `rule.roles`** → requires at least one matching entry in `authState.roles` (**OR** match). If none match → `{ allowed: false, reason: 'missing_role' }`.
+5. **Non-empty `rule.permissions`** → requires every listed permission to exist in `authState.permissions` (**AND** match). If any is missing → `{ allowed: false, reason: 'missing_permission' }`.
+6. **All checks pass** → `{ allowed: true, reason: 'authorized' }`.
 
-Generic helpers preserve your specific types:
+For UI elements inside a page (such as action buttons), use `canAccess` from `useAccessRouting()`:
+
+```tsx
+import { useAccessRouting } from 'access-routing';
+
+export function UserActions() {
+  const { canAccess } = useAccessRouting();
+  const deleteCheck = canAccess({ roles: ['admin'], permissions: ['users:delete'] });
+
+  if (!deleteCheck.allowed) {
+    return null;
+  }
+
+  return <button type="button">Delete User</button>;
+}
+```
+
+---
+
+## Public and Protected Routes
+
+- **Public routes (`isPublic: true`):** Accessible to both guests and authenticated users. Supports static paths (`/`, `/about`), dynamic paths (`/posts/:id`), and nested public routes.
+- **Protected routes (`isPublic: false` or omitted):**
+  - Unauthenticated users are redirected to `loginUrl`.
+  - Authenticated users with empty `roles`, `groupRoles`, and `permissions` can access the route.
+  - Authenticated users must satisfy all non-empty `groupRoles`, `roles`, and `permissions` requirements.
+
+```tsx
+const routes: readonly RouteItemType[] = [
+  // Accessible without login
+  { path: '/posts/:slug', pageComponents: PostDetailPage, isPublic: true },
+
+  // Requires authentication only (any role)
+  { path: '/account', pageComponents: AccountPage, isPublic: false },
+
+  // Requires authentication + 'editor' or 'admin' role
+  { path: '/studio', pageComponents: StudioPage, roles: ['editor', 'admin'] },
+];
+```
+
+---
+
+## Role-Based Access Control (RBAC)
+
+Use `roles` when access depends on one or more user roles. A route with `roles: ['admin', 'manager']` allows any authenticated user whose `auth.roles` contains `'admin'` **or** `'manager'`.
+
+```tsx
+const rbacRoutes: readonly RouteItemType[] = [
+  {
+    path: '/billing',
+    pageComponents: BillingPage,
+    pageTitle: 'Billing',
+    roles: ['admin', 'finance'],
+  },
+];
+```
+
+If an authenticated user with `roles: ['viewer']` navigates to `/billing`, `RootRouter` evaluates `evaluateRouteAccess` → `missing_role` → and renders `ForbiddenPage` (`403`) rather than `NotFoundPage` (`404`).
+
+---
+
+## Group-Based Access Control
+
+Use `groupRoles` when access is partitioned by organizational groups, teams, or departments (such as `'engineering'`, `'staff'`, or `'tenant-ops'`).
+
+When both `groupRoles` and `roles` are specified on a route, **both** constraints must pass:
+- At least one value in `route.groupRoles` must exist in `auth.groupRoles`.
+- At least one value in `route.roles` must exist in `auth.roles`.
+
+```tsx
+const groupRoute: RouteItemType = {
+  path: '/internal/deployments',
+  pageComponents: DeploymentsPage,
+  pageTitle: 'Deployments',
+  groupRoles: ['platform', 'sre'],
+  roles: ['engineer', 'lead'],
+};
+```
+
+---
+
+## Nested Routes and Layouts
+
+Define nested routes using the `children` property on `RouteItemType` and render React Router's `<Outlet />` inside the parent layout component.
+
+- Child paths are relative to the parent `path` (for example, `'audit'` under `'/admin'` matches `/admin/audit`).
+- Set `index: true` on a child route to make it the parent's default index route.
+- During route matching, **every** route in the matched branch from parent to leaf must pass `evaluateRouteAccess`.
+- In `useAccessRouting().allowedRoutes`, denied parent routes and denied child routes are recursively excluded.
+
+**`src/routes.tsx`**
+
+```tsx
+import { Outlet } from 'react-router';
+import type { RouteItemType } from 'access-routing';
+
+function AdminLayout() {
+  return (
+    <section>
+      <h2>Admin Console</h2>
+      <Outlet />
+    </section>
+  );
+}
+
+const AdminOverview = () => <p>Admin Overview</p>;
+const AdminAudit = () => <p>Audit Logs</p>;
+
+export const adminRoutes: readonly RouteItemType[] = [
+  {
+    path: '/admin',
+    pageComponents: AdminLayout,
+    isPublic: false,
+    roles: ['admin'],
+    groupRoles: ['staff'],
+    children: [
+      {
+        path: '',
+        index: true,
+        pageComponents: AdminOverview,
+        pageTitle: 'Admin Overview',
+      },
+      {
+        path: 'audit',
+        pageComponents: AdminAudit,
+        pageTitle: 'Audit Logs',
+        permissions: ['audit:read'],
+      },
+    ],
+  },
+];
+```
+
+---
+
+## Redirect Handling
+
+`RootRouter` determines redirects synchronously during render using `resolveNavigationDecision`:
+
+1. **Unauthenticated user on protected route:**
+   Redirects (`<Navigate replace />`) to `loginUrl` (default `'/login'`) with `location.state = { from: pathname + search }`.
+2. **Unauthenticated user on `loginUrl`:**
+   Never redirects back to `loginUrl`—preventing redirect loops even if the login route is accidentally marked `isPublic: false` or omitted.
+3. **Authenticated user visiting `loginUrl`:**
+   Redirects to:
+   - `location.state.from` if present, sanitized by `sanitizeRedirectPath`, and not equal to `loginUrl`, OR
+   - `homeUrl` (default `'/'`), OR
+   - `'/'` (or renders in place) if `homeUrl` was misconfigured to equal `loginUrl`.
+4. **Unmatched routes (`404`):**
+   - If authenticated, renders `NotFoundPage`.
+   - If unauthenticated and `notFoundIsPublic={true}`, renders `NotFoundPage`.
+   - If unauthenticated and `notFoundIsPublic={false}` (default), redirects to `loginUrl`.
+
+### Open Redirect Protection
+
+All redirect paths pass through `sanitizeRedirectPath(target, fallback)`, which rejects external URLs (`https://evil.com`), protocol-relative URLs (`//evil.com`), and backslash bypasses (`/\evil.com`), falling back safely to `homeUrl` or `'/'`.
+
+---
+
+## Dynamic Route Parameters
+
+Dynamic route segments such as `/users/:id` or `/orgs/:orgId/projects/:projectId` work seamlessly with both public and protected routes. Inside the target component, use `useAccessParams<T>()` to read typed route parameters:
+
+**`src/pages/UserDetailPage.tsx`**
+
+```tsx
+import { useAccessNavigate, useAccessParams } from 'access-routing';
+
+export function UserDetailPage() {
+  const { id } = useAccessParams<{ id: string }>();
+  const { go } = useAccessNavigate();
+
+  return (
+    <div>
+      <h1>User ID: {id}</h1>
+      <button type="button" onClick={() => go('/dashboard')}>
+        Back to Dashboard
+      </button>
+      <button type="button" onClick={() => go(-1)}>
+        Go Back
+      </button>
+    </div>
+  );
+}
+```
+
+---
+
+## Navigation and Menu Configuration
+
+Use `pageTitle`, `icon`, and `toolTipPage` on `RouteItemType` together with `useAccessRouting()` to render navigation menus that automatically reflect the current user's permissions.
+
+**`src/components/Sidebar.tsx`**
+
+```tsx
+import { Link } from 'react-router';
+import { useAccessRouting } from 'access-routing';
+
+export function Sidebar() {
+  const { allowedRoutes, isAuthenticated } = useAccessRouting();
+
+  return (
+    <aside>
+      <p>{isAuthenticated ? 'Authenticated' : 'Guest'}</p>
+      <nav>
+        {allowedRoutes.map((route) => (
+          <Link key={route.path} to={route.path} title={route.toolTipPage ?? undefined}>
+            {route.icon}
+            <span>{route.pageTitle ?? route.path}</span>
+          </Link>
+        ))}
+      </nav>
+    </aside>
+  );
+}
+```
+
+> **Tip:** Prefer React Router's `<Link>` or `useAccessNavigate().go()` instead of `<a href="...">` so navigation stays client-side without full page reloads.
+
+---
+
+## React Hooks API
+
+| Hook | Purpose | Throws outside `AccessProvider`? |
+|---|---|---|
+| `useAccessRouting()` | Returns `{ allowedRoutes, auth, isAuthenticated, canAccess, allowRouter }` for menus and conditional UI. | Yes |
+| `useAccessAuth()` | Returns the normalized `AccessAuthState`. | Yes |
+| `useAccessContext()` | Returns the full `AccessContextValue` (`auth`, `allRoutes`, `allowedRoutes`, `loginUrl`, `homeUrl`, `Loader`, `canAccess`). | Yes |
+| `useAccessNavigate()` | Returns `{ go }` wrapping React Router's `useNavigate` (accepts `To` + `NavigateOptions` or numeric history delta). | Yes (outside Router) |
+| `useAccessParams<T>()` | Typed wrapper around React Router's `useParams`. | Yes (outside Router) |
+
+---
+
+## Components API
+
+| Component | Purpose | Router Ownership |
+|---|---|---|
+| `AccessProvider` | Reactive context provider for `routes`, `auth`, `loginUrl`, `homeUrl`, and `Loader`. | None (render inside your own router) |
+| `RootRouter` | Synchronous route guard + `<Suspense>` + `<Routes>` renderer with `403` & `404` support. | Consumes parent React Router context |
+| `PageTitleWrapper` | Updates `document.title` when `pageTitle` is non-empty in browser environments. | None |
+| `AccessRoutingProvider` | **Deprecated** v3 compatibility wrapper using `useInRouterContext()`. | Creates `BrowserRouter` only if no parent router exists |
+
+---
+
+## TypeScript Support
+
+`access-routing` is written with TypeScript `strict: true` and exports clean `.d.ts` declarations with zero internal path aliases.
+
+- **Exported interfaces & types:** `RouteItemType`, `RouteComponentType`, `AccessAuthState`, `AccessAuthInput`, `AccessRule`, `NormalizedAccessRule`, `AccessEvaluationResult`, `AccessEvaluationReason`, `NavigationDecisionStatus`, `AccessProviderProps`, `AccessContextValue`, `AccessRoutingHookResult`, `AccessLegacyConfig`, `RootRouterProps`, `AccessNavigateResult`, `NavigationDecision`, `ResolveNavigationInput`, `RouteValidationResult`, `RouteValidationIssue`, `PageTitleWrapperProps`.
+- **Generic inference:** `filterAccessibleRoutes<T>` and `findMatchedRouteBranch<T>` preserve your custom route properties (such as `navOrder` or `section`), and `useAccessParams<T>` types your dynamic URL params.
+- **Immutability:** Configuration arrays and auth fields use `readonly` types so literal configs (`as const`) work without type casts.
 
 ```ts
-import { filterAccessibleRoutes, useAccessParams, type AccessAuthState } from 'access-routing';
+import { filterAccessibleRoutes, type AccessAuthState } from 'access-routing';
 
-const customRoutes = [
+const menuRoutes = [
   { path: '/', isPublic: true, navOrder: 1 },
   { path: '/admin', isPublic: false, roles: ['admin'], navOrder: 2 },
 ] as const;
 
 const auth: AccessAuthState = { isAuthenticated: true, roles: ['admin'], groupRoles: [] };
-const visible = filterAccessibleRoutes(customRoutes, auth); // retains `navOrder`
-
-// Inside a routed component for `/users/:userId`
-const { userId } = useAccessParams<{ userId: string }>();
+const visible = filterAccessibleRoutes(menuRoutes, auth);
+// Type of `visible[0]?.navOrder` is inferred as `1 | 2 | undefined`
 ```
 
 ---
 
-## 16. Hooks Reference
+## IntelliSense and Editor Support
 
-| Hook | Return Value | Description |
-|---|---|---|
-| `useAccessRouting()` | `{ allowedRoutes, auth, isAuthenticated, canAccess, allowRouter }` | Returns accessible routes (for menus) and access helpers. `allowRouter` is a deprecated alias for `allowedRoutes`. Throws if outside `AccessProvider`. |
-| `useAccessAuth()` | `AccessAuthState` | Returns normalized authentication and role/group/permission state. Throws if outside `AccessProvider`. |
-| `useAccessContext()` | `AccessContextValue` | Returns raw context value including `allRoutes`, `loginUrl`, `homeUrl`, `Loader`, and `canAccess`. Throws if outside `AccessProvider`. |
-| `useAccessNavigate()` | `{ go: (to, options?) => void }` | Wraps React Router `useNavigate`, accepting a path `To` + `NavigateOptions` or history delta `number`. |
-| `useAccessParams<T>()` | `T` | Typed wrapper over React Router `useParams`. |
+All public functions, hooks, components, interfaces, and fields carry JSDoc comments (`@param`, `@returns`, `@example`, `@throws`, `@deprecated`, `@remarks`) preserved in the emitted `.d.ts` files.
 
----
-
-## 17. Components Reference
-
-| Component | Props | Description |
-|---|---|---|
-| `AccessProvider` | `routes`, `auth`, `loginUrl`, `homeUrl`, `Loader`, `config` (deprecated) | Reactive Context provider without router ownership. |
-| `RootRouter` | `Loader`, `loginUrl`, `homeUrl`, `NotFoundPage`, `ForbiddenPage`, `notFoundIsPublic`, `token` (deprecated) | Synchronous guard + `<Suspense>` + `<Routes>` renderer. |
-| `PageTitleWrapper` | `pageTitle`, `children` | Updates `document.title` when mounted in browser environments. |
-| `AccessRoutingProvider` | Same as `AccessProviderProps` | **Deprecated.** Wraps in `BrowserRouter` only when no parent router exists (`useInRouterContext()`). |
+In **Visual Studio Code** and **WebStorm / IntelliJ IDEA** (via TypeScript Language Service):
+- **Auto Completion:** Typing inside `RouteItemType` or `AccessAuthState` suggests `isPublic`, `roles`, `groupRoles`, `permissions`, `pageTitle`, `caseSensitive`, and `children`.
+- **Hover Documentation:** Hovering over `AccessProvider`, `RootRouter`, `useAccessRouting`, or `evaluateRouteAccess` displays usage notes and `@example` blocks.
+- **Signature Help:** Calling `evaluateRouteAccess(...)` or `resolveNavigationDecision(...)` shows parameter names, types, and descriptions.
+- **Invalid Property Detection:** Unknown fields on `RouteItemType` or `AccessProvider` trigger compile-time TypeScript errors.
+- **Deprecated API Warnings:** Using `AccessRoutingProvider`, `allowRouter`, `AccessLegacyConfig`, or `RootRouterProps.token` surfaces editor strikethroughs and `@deprecated` diagnostics (`TS6385`).
 
 ---
 
-## 18. Error Handling
+## Error Handling
 
-- **Context hook misuse:** Calling `useAccessContext()`, `useAccessAuth()`, or `useAccessRouting()` outside `AccessProvider` throws `'useAccessContext must be used within an AccessProvider'`.
-- **Route configuration validation:** Use `validateRouteConfig(routes)` during development or tests to detect non-array configs, missing `path` fields, duplicate paths, or non-array rule fields without throwing.
-- **Lazy component load failures:** `RootRouter` wraps routes in `<Suspense>` for loading states; wrap `<RootRouter />` in a React `ErrorBoundary` in your application if you want custom recovery UI for failed network chunk imports.
-
----
-
-## 19. Security Limitations
-
-- **Client-side only:** `access-routing` runs in the browser and controls UI navigation only. Any client-side route or role check can be bypassed by a malicious user inspecting or modifying client memory/bundles.
-- **No cryptographic verification:** `normalizeAuthState` does **not** verify JWT signatures, parse token payloads, or check `exp` claims. Your application is responsible for verifying sessions with your backend and passing an accurate `auth.isAuthenticated` boolean.
-- **Backend enforcement required:** Always enforce authentication and RBAC/permissions on every server API endpoint.
+- **Missing provider context:** Calling `useAccessContext()`, `useAccessAuth()`, or `useAccessRouting()` outside `AccessProvider` throws `Error('useAccessContext must be used within an AccessProvider')`.
+- **Route configuration diagnostics:** `validateRouteConfig(routes)` inspects arrays without throwing and reports `INVALID_ROUTE_ITEM`, `MISSING_PATH`, `DUPLICATE_PATH`, and `INVALID_RULE_FIELD`.
+- **Invalid redirect targets:** `sanitizeRedirectPath` safely falls back to `homeUrl` or `'/'` instead of throwing or allowing external redirects.
+- **Lazy component loading errors:** `RootRouter` handles loading states with `<Suspense>`. Wrap `<RootRouter />` in a React `ErrorBoundary` in your app to recover from failed network chunk loads.
 
 ---
 
-## 20. Practical Examples
+## Security Considerations
 
-### Validating Routes in Development or Tests
+> **Important Security Warning:** `access-routing` runs entirely on the client side. Frontend route protection and menu filtering are **UX conveniences**, not security boundaries.
 
-```ts
-import { validateRouteConfig } from 'access-routing';
-
-const check = validateRouteConfig(appRoutes);
-if (!check.valid) {
-  console.warn('Route configuration issues:', check.issues);
-}
-```
-
-### Conditional UI Actions with `canAccess`
-
-```tsx
-import { useAccessRouting } from 'access-routing';
-
-function Toolbar() {
-  const { canAccess } = useAccessRouting();
-  const canDelete = canAccess({ roles: ['admin'], permissions: ['users:delete'] });
-
-  return canDelete.allowed ? <button>Delete User</button> : null;
-}
-```
+- **Hiding menu items is not route protection:** Even if a link is omitted from `useAccessRouting().allowedRoutes`, a user can still navigate directly to the URL—`RootRouter` blocks rendering in the UI, and your backend must still block unauthorized API requests.
+- **No cryptographic verification:** `access-routing` does **not** verify JWT signatures, decode token claims, or check token expiration. Passing a non-empty `token` without `isAuthenticated: false` only checks token presence.
+- **Backend authorization is mandatory:** Always authenticate requests and enforce RBAC/group/permission rules on every server endpoint and data loader.
 
 ---
 
-## 21. Migration Guide (from v3.0.0)
+## Complete Examples
 
-In `3.0.0`, `AccessRoutingProvider` created a hardcoded `BrowserRouter`, stored `initialData` once in `useState`, and required passing `token` to both the provider and `RootRouter`.
+Type-checked standalone examples live in [`examples/`](./examples):
+- [`examples/basic-app.tsx`](./examples/basic-app.tsx) — Full setup with lazy loading, login state transition, `SidebarMenu`, dynamic `/users/:id`, nested `/admin/audit`, `403` `ForbiddenPage`, and `404` `NotFoundPage`.
+- [`examples/data-router.tsx`](./examples/data-router.tsx) — Setup using React Router v7 `createBrowserRouter` and `RouterProvider`.
 
-### Recommended Upgrade Steps
+---
 
-1. **Install `react-router` v7** as a peer dependency (`react-router-dom` is no longer required by `access-routing`).
-2. **Wrap your app in your own router** (`BrowserRouter` or `RouterProvider`) and switch from `AccessRoutingProvider` to `AccessProvider`:
+## API Reference
+
+### Core Engine Functions
+
+#### `evaluateRouteAccess(rule, authState)`
+- **Purpose:** Deterministically evaluates whether `authState` satisfies `rule`.
+- **Parameters:** `rule: AccessRule`, `authState: AccessAuthState`.
+- **Returns:** `AccessEvaluationResult` (`{ allowed: boolean; reason: AccessEvaluationReason }`).
+- **Default behavior:** Treats omitted `isPublic` as `false`; empty `roles`/`groupRoles`/`permissions` allow any authenticated user.
+- **Example:** `const res = evaluateRouteAccess({ roles: ['admin'] }, auth);`
+- **Limitations:** Synchronous and client-side only; does not validate JWTs.
+
+#### `filterAccessibleRoutes(routes, authState)`
+- **Purpose:** Filters an array of rules/routes to those permitted for `authState`.
+- **Parameters:** `routes: readonly T[]` (`T extends AccessRule`), `authState: AccessAuthState`.
+- **Returns:** `T[]` (returns `[]` if `routes` is not an array; skips null/non-object entries).
+- **Example:** `const visible = filterAccessibleRoutes(routes, auth);`
+- **Limitations:** Shallow filter; for nested `RouteItemType.children` trees, use `AccessProvider` / `useAccessRouting()`.
+
+#### `normalizeAuthState(input?)`
+- **Purpose:** Normalizes explicit `AccessAuthInput` or legacy v3 fields (`userRoles`, `groupRole`, `token`) into `AccessAuthState`.
+- **Parameters:** `input?: AccessAuthInput | null`.
+- **Returns:** `AccessAuthState`.
+- **Default behavior:** Returns unauthenticated defaults when `input` is missing/non-object; uses `Boolean(token?.trim())` if `isAuthenticated` is omitted.
+- **Example:** `const auth = normalizeAuthState({ isAuthenticated: true, roles: ['user'] });`
+- **Limitations:** Never verifies token validity or expiration.
+
+#### `createUnauthenticatedState()`
+- **Purpose:** Creates a clean guest `AccessAuthState`.
+- **Parameters:** None.
+- **Returns:** `AccessAuthState` (`isAuthenticated: false, token: null, roles: [], groupRoles: [], permissions: []`).
+- **Example:** `const [auth, setAuth] = useState(createUnauthenticatedState);`
+
+#### `normalizeRouteRule(route)`
+- **Purpose:** Fills default `isPublic: false`, `roles: []`, `groupRoles: []`, and `permissions: []` on a rule/route.
+- **Parameters:** `route: T` (`T extends AccessRule`).
+- **Returns:** `T & NormalizedAccessRule`.
+- **Example:** `const rule = normalizeRouteRule({ path: '/home' });`
+
+#### `validateRouteConfig(routes)`
+- **Purpose:** Validates route configuration structure without throwing.
+- **Parameters:** `routes: unknown`.
+- **Returns:** `RouteValidationResult` (`{ valid: boolean; issues: readonly RouteValidationIssue[] }`).
+- **Example:** `const { valid, issues } = validateRouteConfig(routes);`
+- **Limitations:** Checks top-level array entries (`INVALID_ROUTE_ITEM`, `MISSING_PATH`, `DUPLICATE_PATH`, `INVALID_RULE_FIELD`).
+
+#### `sanitizeRedirectPath(target, fallback?)`
+- **Purpose:** Validates redirect targets as safe single-leading-slash in-app paths.
+- **Parameters:** `target: string | null | undefined`, `fallback = '/'`.
+- **Returns:** `string`.
+- **Default behavior:** Rejects external URLs, `//...`, `/\...`, and empty strings, falling back to `fallback` (or `'/'` if `fallback` is unsafe).
+- **Example:** `sanitizeRedirectPath('https://evil.test', '/dashboard'); // '/dashboard'`
+
+---
+
+### React Components & Hooks
+
+#### `AccessProvider`
+- **Purpose:** Provides reactive `AccessContextValue` to descendants without owning a React Router instance.
+- **Parameters (`AccessProviderProps`):** `children: ReactNode`, `routes?: readonly RouteItemType[]`, `auth?: AccessAuthInput`, `loginUrl?: string` (default `'/login'`), `homeUrl?: string` (default `'/'`), `Loader?: ReactElement`, `config?: AccessLegacyConfig` (`@deprecated`).
+- **Returns:** `JSX.Element`.
+- **Example:** `<AccessProvider routes={routes} auth={auth}><RootRouter /></AccessProvider>`
+- **Limitations:** Must be rendered inside a React Router provider if `RootRouter` or router hooks are used inside it.
+
+#### `RootRouter`
+- **Purpose:** Evaluates route access synchronously and renders `<Routes>`, `<Navigate>` redirects, `ForbiddenPage`, or `NotFoundPage`.
+- **Parameters (`RootRouterProps`):** `Loader?: ReactElement`, `loginUrl?: string`, `homeUrl?: string`, `NotFoundPage?: ComponentType`, `ForbiddenPage?: ComponentType`, `notFoundIsPublic?: boolean` (default `false`), `token?: string` (`@deprecated`).
+- **Returns:** `JSX.Element`.
+- **Default behavior:** Falls back to context `loginUrl`, `homeUrl`, `Loader`, and minimal built-in `403`/`404` elements when custom pages are omitted.
+- **Limitations:** Throws if rendered outside `AccessProvider` or a React Router context.
+
+#### `PageTitleWrapper`
+- **Purpose:** Updates `document.title` when `pageTitle` is a non-empty string in browser environments.
+- **Parameters (`PageTitleWrapperProps`):** `children: ReactNode`, `pageTitle?: string`.
+- **Returns:** `JSX.Element`.
+- **Limitations:** Does not restore the previous document title on unmount.
+
+#### `AccessRoutingProvider` *(Deprecated)*
+- **Purpose:** Backward-compatible v3 provider. Wraps in `<BrowserRouter>` only when `useInRouterContext()` is `false`.
+- **Parameters:** `AccessProviderProps`.
+- **Migration:** Replace with `<BrowserRouter><AccessProvider ... /></BrowserRouter>`.
+
+#### `useAccessRouting()`
+- **Purpose:** Provides filtered routes and access evaluation helpers for navigation menus and UI.
+- **Parameters:** None.
+- **Returns:** `AccessRoutingHookResult` (`{ allowedRoutes, allowRouter, auth, isAuthenticated, canAccess }`).
+- **Limitations:** Throws outside `AccessProvider`; `allowRouter` is `@deprecated`.
+
+#### `useAccessAuth()`
+- **Purpose:** Reads current normalized `AccessAuthState`.
+- **Parameters:** None.
+- **Returns:** `AccessAuthState`.
+- **Limitations:** Throws outside `AccessProvider`.
+
+#### `useAccessContext()`
+- **Purpose:** Reads full `AccessContextValue`.
+- **Parameters:** None.
+- **Returns:** `AccessContextValue`.
+- **Limitations:** Throws outside `AccessProvider`.
+
+#### `useAccessNavigate()`
+- **Purpose:** Convenience wrapper around React Router's `useNavigate`.
+- **Parameters:** None.
+- **Returns:** `AccessNavigateResult` (`{ go: (to: To | number, options?: NavigateOptions) => void }`).
+- **Limitations:** Throws outside a React Router context.
+
+#### `useAccessParams<T>()`
+- **Purpose:** Typed wrapper around React Router's `useParams`.
+- **Parameters:** None (type parameter `T extends Record<string, string | undefined>`).
+- **Returns:** `T`.
+- **Limitations:** Performs a TypeScript cast; runtime param presence still depends on the active route pattern.
+
+---
+
+### React Router v7 Helpers
+
+#### `findMatchedRouteBranch(routes, pathname)`
+- **Purpose:** Matches `pathname` against `routes` (including nested `children`) using React Router v7 `matchRoutes`.
+- **Parameters:** `routes: readonly T[]` (`T extends RouteItemType`), `pathname: string`.
+- **Returns:** `readonly T[] | null` (ordered from root to matched leaf).
+- **Limitations:** Returns `null` when `routes` is empty or no pattern matches.
+
+#### `isPathMatching(pattern, pathname, caseSensitive?)`
+- **Purpose:** Checks if a single path pattern matches `pathname` using React Router v7 `matchPath` (`end: true`).
+- **Parameters:** `pattern: string`, `pathname: string`, `caseSensitive = false`.
+- **Returns:** `boolean`.
+
+#### `resolveNavigationDecision(input)`
+- **Purpose:** Computes the deterministic navigation status (`render`, `redirectToLogin`, `redirectAfterLogin`, `forbidden`, or `notFound`) for a URL and auth state.
+- **Parameters:** `input: ResolveNavigationInput`.
+- **Returns:** `NavigationDecision` (`{ status, redirectTo?, redirectState?, matchedBranch? }`).
+- **Default behavior:** `loginUrl = '/login'`, `homeUrl = '/'`, `notFoundIsPublic = false`, `search = ''`.
+
+---
+
+### Exported Types and Interfaces
+
+- **Core:** `AccessAuthState`, `AccessAuthInput`, `AccessRule`, `NormalizedAccessRule`, `AccessEvaluationReason`, `AccessEvaluationResult`, `NavigationDecisionStatus`, `RouteValidationIssue`, `RouteValidationResult`.
+- **React:** `RouteItemType`, `RouteComponentType`, `AccessProviderProps`, `AccessContextValue`, `AccessRoutingHookResult`, `PageTitleWrapperProps`, `AccessLegacyConfig` (`@deprecated`).
+- **Router:** `RootRouterProps`, `AccessNavigateResult`, `ResolveNavigationInput`, `NavigationDecision`.
+
+---
+
+## Migration Guide
+
+### Migrating from `v3.0.0`
+
+In `v3.0.0`, `AccessRoutingProvider` owned an internal `BrowserRouter`, stored initial data once in `useState`, and required passing `token` to both the provider and `RootRouter`.
+
+1. **Ensure React `>= 18` and `react-router` `^7.0.0` are installed** (`react-router-dom` is no longer needed by `access-routing`).
+2. **Wrap your app in your own router** and switch from `AccessRoutingProvider` to `AccessProvider`:
 
 ```tsx
 // Before (v3.0.0)
-<AccessRoutingProvider config={{ allRoutes: routes, userRoles, groupRole, token, loginUrl: '/login' }}>
+<AccessRoutingProvider
+  config={{ allRoutes: routes, userRoles, groupRole, token, loginUrl: '/login' }}
+>
   <RootRouter token={token} Loader={<Spinner />} NotFoundPage={NotFound} />
 </AccessRoutingProvider>
 
-// After (Recommended)
+// After
 <BrowserRouter>
   <AccessProvider
     routes={routes}
@@ -532,33 +902,50 @@ In `3.0.0`, `AccessRoutingProvider` created a hardcoded `BrowserRouter`, stored 
 </BrowserRouter>
 ```
 
-3. **Update `useAccessRouting` destructuring** from `allowRouter` to `allowedRoutes` (`allowRouter` still works with a deprecation warning).
+3. **Replace `allowRouter` with `allowedRoutes`** when destructuring `useAccessRouting()`.
 
-### Compatibility Shims Kept in This Release
-
-- `AccessRoutingProvider` remains exported (`@deprecated`) and uses `useInRouterContext()` so it does not throw if placed inside an existing router.
-- `AccessProvider` still accepts legacy `config` (`allRoutes`, `userRoles`, `groupRole`, `token`), and unlike v3.0.0, it is now **reactive** to prop updates.
-- `RootRouter` still accepts a deprecated `token` prop override.
+> **Compatibility:** Deprecated `AccessRoutingProvider`, `AccessProviderProps.config`, `RootRouterProps.token`, and `useAccessRouting().allowRouter` remain available and reactive in the current codebase to ease incremental migration.
 
 ---
 
-## 22. Troubleshooting and FAQ
+## Troubleshooting / FAQ
 
-- **Why am I redirected to `/login` when visiting a dynamic route like `/users/42`?**
-  Ensure the route is marked `isPublic: true` if guest access is intended, and verify you are using `RootRouter` from the current build (which uses React Router v7 `matchRoutes`).
+- **Why do I get `useAccessContext must be used within an AccessProvider`?**
+  Ensure `RootRouter`, `useAccessRouting()`, `useAccessAuth()`, and `useAccessContext()` are rendered inside `<AccessProvider>`.
+- **Why am I getting `useLocation() may be used only in the context of a <Router> component`?**
+  `AccessProvider` intentionally does not create a router. Render it inside `<BrowserRouter>`, `<MemoryRouter>`, `<HashRouter>`, or `<RouterProvider>`.
 - **Why does an authenticated user see `403 - Forbidden` instead of `404`?**
-  When a URL matches a configured route in `routes` but the authenticated user lacks `roles`, `groupRoles`, or `permissions`, `RootRouter` renders `ForbiddenPage` (`403`) rather than treating it as a missing route (`404`).
-- **Can I use `access-routing` with `HashRouter` or `MemoryRouter`?**
-  Yes. Render `AccessProvider` inside `<HashRouter>` or `<MemoryRouter>` (or inside a `RouterProvider` route element).
+  The URL matched a configured route in `routes`, so the route exists—the user simply lacks the required `roles`, `groupRoles`, or `permissions`. Pass a custom `ForbiddenPage` prop to `RootRouter` to customize this screen.
+- **How do I redirect users back to the page they tried to visit before login?**
+  `RootRouter` automatically passes `state={{ from: pathname + search }}` when redirecting to `loginUrl`. Once `auth.isAuthenticated` becomes `true` while still on `loginUrl`, `RootRouter` redirects back to `location.state.from` (or `homeUrl` if absent).
 
 ---
 
-## 23. Changelog Reference
+## Contributing
 
-See [CHANGELOG.md](./CHANGELOG.md) for release notes and migration details.
+Contributions are welcome. Before opening a pull request:
+
+```bash
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+npm run verify:examples
+npm run verify:package
+```
+
+Please keep core access logic framework-agnostic inside `src/core/`, add unit or React Testing Library coverage under `tests/`, and update JSDoc and `README.md` for any public API change.
 
 ---
 
 ## License
 
 MIT — see [LICENSE](./LICENSE).
+
+---
+
+## Author
+
+**Amirmuhammad**
+
+Created and maintained by **Amirmuhammad**.
