@@ -2,7 +2,12 @@
 
 All notable changes to `access-routing` are documented in this file.
 
-## Unreleased (Phase 1 Stabilization)
+## 4.0.0 - 2026-12-16
+
+### Breaking Changes
+- Updated `peerDependencies` to require `react` (`^18.0.0 || ^19.0.0`), `react-dom` (`^18.0.0 || ^19.0.0`), and `react-router` (`^7.0.0`), dropping React 17 and removing `react-router-dom`.
+- Changed the CommonJS bundle entry from `dist/access-routing.umd.js` to `dist/access-routing.cjs` for `"type": "module"` compatibility.
+- Authenticated users lacking required roles, group roles, or permissions now receive `ForbiddenPage` (`403`) instead of `NotFoundPage` (`404`).
 
 ### Fixed
 - Resolved broken `@/` path aliases in generated TypeScript declaration (`.d.ts`) files.

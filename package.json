@@ -1,6 +1,6 @@
 {
   "name": "access-routing",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "Declarative access control and protected routing for React and React Router v7",
   "license": "MIT",
   "type": "module",
